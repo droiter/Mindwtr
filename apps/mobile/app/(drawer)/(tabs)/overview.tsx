@@ -41,6 +41,7 @@ import {
   moveOverviewNode,
   moveOverviewNodeSibling,
   overviewLeafLabels,
+  normalizeOverviewTree,
   parseOverviewTree,
   prependOverviewCategory,
   reconcileOverviewTree,
@@ -232,10 +233,13 @@ export default function OverviewScreen() {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
 
-  const { tasks, areas, projects, updateTask, deleteTask, addTask, addArea: addAreaToStore, updateArea, addProject, deleteArea, isLoading } = useTaskStore((state) => ({
+  const { tasks, areas, projects, overviewTreeFromSettings, settingsDeviceId, updateSettings, updateTask, deleteTask, addTask, addArea: addAreaToStore, updateArea, addProject, deleteArea, isLoading } = useTaskStore((state) => ({
     tasks: state.tasks,
     areas: state.areas,
     projects: state.projects,
+    overviewTreeFromSettings: state.settings?.overviewTree,
+    settingsDeviceId: state.settings?.deviceId,
+    updateSettings: state.updateSettings,
     updateTask: state.updateTask,
     deleteTask: state.deleteTask,
     addTask: state.addTask,
@@ -266,10 +270,14 @@ export default function OverviewScreen() {
   const titleDraftRef = useRef<TitleDraft | null>(null);
   titleDraftRef.current = titleDraft;
   const listScrollRef = useRef<ScrollView | null>(null);
-  const rowLayouts = useRef<Map<string, number>>(new Map());
+  const rowLayouts = useRef<Map<string, { y: number; height: number }>>(new Map());
+  const listViewportHeight = useRef(0);
+  const listScrollY = useRef(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const treeRef = useRef<OverviewTreeNode[]>(tree);
   treeRef.current = tree;
+  const treeDirtyRef = useRef(false);
+  const appliedSettingsTreeAtRef = useRef<string | undefined>(undefined);
 
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const areaById = useMemo(() => new Map(areas.map((area) => [area.id, area])), [areas]);
@@ -300,7 +308,15 @@ export default function OverviewScreen() {
     pendingTree.current = null;
     void AsyncStorage.setItem(TREE_STORAGE_KEY, serializeOverviewTree({ version: 2, nodes: pending }))
       .catch(() => undefined);
-  }, []);
+    if (treeDirtyRef.current && settingsDeviceId) {
+      treeDirtyRef.current = false;
+      const updatedAt = new Date().toISOString();
+      appliedSettingsTreeAtRef.current = updatedAt;
+      void updateSettings({
+        overviewTree: { version: 2, nodes: pending, updatedAt },
+      });
+    }
+  }, [settingsDeviceId, updateSettings]);
 
   useEffect(() => {
     let cancelled = false;
@@ -319,6 +335,25 @@ export default function OverviewScreen() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!loaded || overviewTreeFromSettings || tree.length === 0 || !settingsDeviceId) return;
+    // First run after upgrading: publish the local-only tree so backups and
+    // other devices can see it. An empty timestamp lets newer synced trees win.
+    void updateSettings({
+      overviewTree: { version: 2, nodes: tree, updatedAt: '' },
+    });
+  }, [loaded, overviewTreeFromSettings, settingsDeviceId, tree, updateSettings]);
+
+  useEffect(() => {
+    if (!loaded || treeDirtyRef.current || !overviewTreeFromSettings) return;
+    const updatedAt = overviewTreeFromSettings.updatedAt;
+    if (updatedAt && appliedSettingsTreeAtRef.current === updatedAt) return;
+    const parsed = normalizeOverviewTree(overviewTreeFromSettings);
+    if (!parsed) return;
+    appliedSettingsTreeAtRef.current = updatedAt;
+    setTree(parsed.nodes);
+  }, [loaded, overviewTreeFromSettings]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -342,9 +377,25 @@ export default function OverviewScreen() {
   const scrollDraftIntoView = useCallback(() => {
     const nodeId = titleDraftRef.current?.nodeId;
     if (!nodeId) return;
-    const y = rowLayouts.current.get(nodeId);
-    if (y === undefined) return;
-    listScrollRef.current?.scrollTo({ y: Math.max(0, y - 140), animated: true });
+    const layout = rowLayouts.current.get(nodeId);
+    if (!layout) return;
+    listScrollRef.current?.scrollTo({ y: Math.max(0, layout.y - 140), animated: true });
+  }, []);
+
+  const ensureRowVisible = useCallback((nodeId: string) => {
+    const layout = rowLayouts.current.get(nodeId);
+    const viewport = listViewportHeight.current;
+    if (!layout || viewport <= 0) return;
+    const top = listScrollY.current;
+    const bottom = top + viewport - 12;
+    if (layout.y < top + 12) {
+      listScrollRef.current?.scrollTo({ y: Math.max(0, layout.y - 60), animated: true });
+    } else if (layout.y + layout.height > bottom) {
+      listScrollRef.current?.scrollTo({
+        y: layout.y + layout.height - viewport + 60,
+        animated: true,
+      });
+    }
   }, []);
 
   const draftNodeId = titleDraft?.nodeId ?? null;
@@ -530,6 +581,7 @@ export default function OverviewScreen() {
     if (node?.areaId) {
       void updateArea(node.areaId, { name: nextTitle });
     }
+    treeDirtyRef.current = true;
     setTree(nextTree);
     treeRef.current = nextTree;
     return nextTree;
@@ -604,6 +656,7 @@ export default function OverviewScreen() {
       .filter((node) => node.kind === 'category' && node.parentId === parentId)
       .map((node) => categoryDisplayTitle(node)));
     const appended = appendOverviewCategory(baseTree, title, parentId);
+    treeDirtyRef.current = true;
     setTree(appended.nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({
@@ -626,6 +679,7 @@ export default function OverviewScreen() {
       .filter((node) => node.kind === 'category' && node.parentId === null)
       .map((node) => categoryDisplayTitle(node)));
     const appended = prependOverviewCategory(baseTree, title, null);
+    treeDirtyRef.current = true;
     setTree(appended.nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({
@@ -649,6 +703,7 @@ export default function OverviewScreen() {
       ? insertOverviewCategoryAfter(baseTree, selected.id, title)
       : null;
     const appended = inserted ?? prependOverviewCategory(baseTree, title, null);
+    treeDirtyRef.current = true;
     setTree(appended.nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({
@@ -675,6 +730,7 @@ export default function OverviewScreen() {
         node.id === appended.node.id ? { ...node, areaId: created.id } : node
       ))
       : appended.nodes;
+    treeDirtyRef.current = true;
     setTree(nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({ nodeId: appended.node.id, original: resolvedTitle, value: resolvedTitle });
@@ -854,6 +910,7 @@ export default function OverviewScreen() {
       const result = await addTask(title, { ...patch, status: updates.status ?? 'inbox' });
       if (!result.success || !result.id) return;
       const newTaskId = result.id;
+      treeDirtyRef.current = true;
       setTree((current) => placeTaskLeaf(current, newTaskId, pending.nodeId, beforeCategoryIds));
       return;
     }
@@ -871,6 +928,7 @@ export default function OverviewScreen() {
 
   const removeTaskLeaf = useCallback((nodeId: string, taskId: string) => {
     setSelectedNodeId((current) => (current === nodeId ? null : current));
+    treeDirtyRef.current = true;
     setTree((current) => removeOverviewNode(current, nodeId));
     void deleteTask(taskId);
   }, [deleteTask]);
@@ -890,6 +948,7 @@ export default function OverviewScreen() {
             setSelectedNodeId((current) => (current === nodeId ? null : current));
             if (node.areaId) void deleteArea(node.areaId);
             const without = removeOverviewNode(treeRef.current, nodeId);
+            treeDirtyRef.current = true;
             setTree(reconcileWithTasks(without));
           },
         },
@@ -923,9 +982,12 @@ export default function OverviewScreen() {
 
   const moveSelectedNode = useCallback((delta: -1 | 1) => {
     if (!selectedNodeId) return;
+    const nodeId = selectedNodeId;
     const nextTree = commitActiveTitleEdit();
-    setTree(moveOverviewNodeSibling(nextTree, selectedNodeId, delta));
-  }, [commitActiveTitleEdit, selectedNodeId]);
+    treeDirtyRef.current = true;
+    setTree(moveOverviewNodeSibling(nextTree, nodeId, delta));
+    setTimeout(() => ensureRowVisible(nodeId), 60);
+  }, [commitActiveTitleEdit, ensureRowVisible, selectedNodeId]);
 
   const renderTaskTitle = (row: FlatRow) => {
     const task = row.task as Task;
@@ -1141,6 +1203,9 @@ export default function OverviewScreen() {
         contentContainerStyle={[styles.listContent, { paddingBottom: 160 + insets.bottom + keyboardHeight }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
+        onLayout={(event) => { listViewportHeight.current = event.nativeEvent.layout.height; }}
+        onScroll={(event) => { listScrollY.current = event.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={16}
         onScrollBeginDrag={commitPendingTitleEdit}
       >
         <Pressable testID="overview-list-body" style={styles.listBody} onPress={commitPendingTitleEdit}>
@@ -1151,7 +1216,10 @@ export default function OverviewScreen() {
               <Pressable
                 key={row.node.id}
                 onLayout={(event) => {
-                  rowLayouts.current.set(row.node.id, event.nativeEvent.layout.y);
+                  rowLayouts.current.set(row.node.id, {
+                    y: event.nativeEvent.layout.y,
+                    height: event.nativeEvent.layout.height,
+                  });
                   if (titleDraftRef.current?.nodeId === row.node.id) scrollDraftIntoView();
                 }}
                 onPress={() => handleNodePress(row.node)}
@@ -1214,7 +1282,10 @@ export default function OverviewScreen() {
             <Pressable
               key={row.node.id}
               onLayout={(event) => {
-                rowLayouts.current.set(row.node.id, event.nativeEvent.layout.y);
+                rowLayouts.current.set(row.node.id, {
+                  y: event.nativeEvent.layout.y,
+                  height: event.nativeEvent.layout.height,
+                });
                 if (titleDraftRef.current?.nodeId === row.node.id) scrollDraftIntoView();
               }}
               onPress={() => handleNodePress(row.node, task)}

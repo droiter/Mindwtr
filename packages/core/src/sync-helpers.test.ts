@@ -1235,3 +1235,27 @@ describe('device-local AI endpoint fields', () => {
         }));
     });
 });
+
+describe('sync-helpers overview tree sync', () => {
+    it('keeps the overview tree in remote payloads', () => {
+        const data: AppData = {
+            tasks: [],
+            projects: [],
+            sections: [],
+            areas: [],
+            settings: {
+                overviewTree: {
+                    version: 2,
+                    updatedAt: '2026-01-01T00:00:00.000Z',
+                    nodes: [
+                        { id: 'a', parentId: null, kind: 'category', title: 'Work', order: 0 },
+                        { id: 'b', parentId: 'a', kind: 'category', title: 'Website', order: 0 },
+                    ],
+                },
+            },
+        };
+        const sanitized = sanitizeAppDataForRemote(data);
+        expect(sanitized.settings.overviewTree?.nodes.map((node) => node.title)).toEqual(['Work', 'Website']);
+        expect(sanitized.settings.overviewTree?.updatedAt).toBe('2026-01-01T00:00:00.000Z');
+    });
+});

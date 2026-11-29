@@ -179,6 +179,7 @@ describe('OverviewScreen task tree', () => {
       areas: [],
       _allAreas: [],
       isLoading: false,
+      settings: {},
       ...extras,
     } as never);
   };
@@ -202,6 +203,25 @@ describe('OverviewScreen task tree', () => {
     expect(findByText(tree, 'Work').length).toBeGreaterThan(0);
     expect(findByText(tree, 'Website').length).toBeGreaterThan(0);
     expect(findByText(tree, 'Task p').length).toBe(1);
+  });
+
+    it('renders the overview tree stored in synced settings', async () => {
+    const nowIso = new Date().toISOString();
+    seed([], {
+      settings: {
+        overviewTree: {
+          version: 2,
+          updatedAt: nowIso,
+          nodes: [
+            { id: 'cat-work', parentId: null, kind: 'category', title: 'Work', order: 0 },
+            { id: 'cat-site', parentId: 'cat-work', kind: 'category', title: 'Website', order: 0 },
+          ],
+        },
+      },
+    });
+    const tree = await renderScreen();
+    expect(findByText(tree, 'Work').length).toBeGreaterThan(0);
+    expect(findByText(tree, 'Website').length).toBeGreaterThan(0);
   });
 
   it('toggles a task done through the checkbox and reflects it in the store', async () => {

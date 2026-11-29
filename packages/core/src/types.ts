@@ -1,4 +1,5 @@
 import type { ExternalCalendarSubscription } from './ics';
+import type { StoredOverviewTree } from './overview-tree';
 import type { PROJECT_REPEAT_UNITS } from './project-sync-schema';
 
 export type TaskStatus = 'inbox' | 'next' | 'waiting' | 'someday' | 'reference' | 'done' | 'archived';
@@ -631,6 +632,8 @@ export interface AppSettings extends NotificationSettings {
 
     supportPrompt?: SupportPromptSettings;
     migrations?: MigrationSettings;
+    /** Overview task tree, synced through settings so empty category nodes survive backups. */
+    overviewTree?: StoredOverviewTree;
 }
 
 export interface AppData {

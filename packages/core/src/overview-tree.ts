@@ -31,6 +31,11 @@ export interface OverviewTree {
   nodes: OverviewTreeNode[];
 }
 
+/** Overview tree as stored in synced settings (with a last-write timestamp). */
+export interface StoredOverviewTree extends OverviewTree {
+  updatedAt?: string;
+}
+
 export const OVERVIEW_TREE_VERSION = 2;
 export const OVERVIEW_TREE_MAX_NODES = 5000;
 export const OVERVIEW_CATEGORY_TITLE_MAX = 200;

@@ -272,6 +272,13 @@ const sanitizeSettingsForRemote = (settings: AppData['settings']): AppData['sett
         };
     }
 
+    if (settings.overviewTree?.nodes) {
+        next.overviewTree = {
+            ...settings.overviewTree,
+            nodes: settings.overviewTree.nodes.map((node) => ({ ...node })),
+        };
+    }
+
     return next;
 };
 

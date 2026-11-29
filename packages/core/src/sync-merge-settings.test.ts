@@ -956,3 +956,27 @@ describe('restoreDeviceLocalAiSettings', () => {
         expect(restored.settings.ai?.baseUrl).toBe('http://disk/v1');
     });
 });
+
+describe('mergeSettingsForSync > overviewTree', () => {
+    const tree = (title: string, updatedAt: string) => ({
+        version: 2 as const,
+        updatedAt,
+        nodes: [{ id: title, parentId: null, kind: 'category' as const, title, order: 0 }],
+    });
+
+    it('keeps the newest overview tree', () => {
+        const older = tree('Old', '2026-01-01T00:00:00.000Z');
+        const newer = tree('New', '2026-02-01T00:00:00.000Z');
+        const merged = mergeSettingsForSync({ overviewTree: older }, { overviewTree: newer });
+        expect(merged.overviewTree?.nodes[0]?.title).toBe('New');
+
+        const reverse = mergeSettingsForSync({ overviewTree: newer }, { overviewTree: older });
+        expect(reverse.overviewTree?.nodes[0]?.title).toBe('New');
+    });
+
+    it('adopts a tree from a peer that has one', () => {
+        const peerTree = tree('Peer', '2026-01-01T00:00:00.000Z');
+        expect(mergeSettingsForSync({}, { overviewTree: peerTree }).overviewTree?.nodes[0]?.title).toBe('Peer');
+        expect(mergeSettingsForSync({ overviewTree: peerTree }, {}).overviewTree?.nodes[0]?.title).toBe('Peer');
+    });
+});

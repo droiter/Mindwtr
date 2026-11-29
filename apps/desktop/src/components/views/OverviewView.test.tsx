@@ -40,6 +40,7 @@ const seed = (tasks: Task[]) => {
     _allProjects: [],
     areas: [],
     _allAreas: [],
+    settings: {},
     isLoading: false,
   } as never);
 };
@@ -58,6 +59,26 @@ describe('OverviewView', () => {
     expect((await screen.findAllByText(/Inbox|收件箱|收集箱/)).length).toBeGreaterThan(0);
     expect(await screen.findByTestId('task-row-a')).toBeTruthy();
     expect(await screen.findByTestId('task-row-b')).toBeTruthy();
+  });
+
+        it('renders the overview tree stored in synced settings', async () => {
+    const nowIso = new Date().toISOString();
+    seed([]);
+    useTaskStore.setState({
+      settings: {
+        overviewTree: {
+          version: 2,
+          updatedAt: nowIso,
+          nodes: [
+            { id: 'cat-work', parentId: null, kind: 'category', title: 'Work', order: 0 },
+            { id: 'cat-site', parentId: 'cat-work', kind: 'category', title: 'Website', order: 0 },
+          ],
+        },
+      },
+    } as never);
+    renderOverview();
+    expect(await screen.findByRole('button', { name: 'Work' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Website' })).toBeTruthy();
   });
 
   it('toggles a task done through the checkbox', async () => {

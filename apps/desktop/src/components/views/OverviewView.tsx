@@ -11,6 +11,7 @@ import {
   insertOverviewCategoryAfter,
   moveOverviewNodeSibling,
   overviewLeafLabels,
+  normalizeOverviewTree,
   parseOverviewTree,
   prependOverviewCategory,
   reconcileOverviewTree,
@@ -64,10 +65,13 @@ function TreeGuides({ guides, stops }: { guides: boolean[]; stops: boolean[] }) 
 
 export function OverviewView() {
   const { t } = useLanguage();
-  const { tasks, projects, areas, updateTask, deleteTask, addArea: addAreaToStore, updateArea, addProject, deleteArea, isLoading } = useTaskStore((state) => ({
+  const { tasks, projects, areas, overviewTreeFromSettings, settingsDeviceId, updateSettings, updateTask, deleteTask, addArea: addAreaToStore, updateArea, addProject, deleteArea, isLoading } = useTaskStore((state) => ({
     tasks: state.tasks,
     projects: state.projects,
     areas: state.areas,
+    overviewTreeFromSettings: state.settings?.overviewTree,
+    settingsDeviceId: state.settings?.deviceId,
+    updateSettings: state.updateSettings,
     updateTask: state.updateTask,
     deleteTask: state.deleteTask,
     addArea: state.addArea,
@@ -91,6 +95,8 @@ export function OverviewView() {
   const pendingConversionUnsubscribeRef = useRef<null | (() => void)>(null);
   const treeRef = useRef<OverviewTreeNode[]>(tree);
   treeRef.current = tree;
+  const treeDirtyRef = useRef(false);
+  const appliedSettingsTreeAtRef = useRef<string | undefined>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingTree = useRef<OverviewTreeNode[] | null>(null);
   const titleDraftRef = useRef<TitleDraft | null>(null);
@@ -125,7 +131,15 @@ export function OverviewView() {
     } catch {
       // ignore storage failures
     }
-  }, []);
+    if (treeDirtyRef.current && settingsDeviceId) {
+      treeDirtyRef.current = false;
+      const updatedAt = new Date().toISOString();
+      appliedSettingsTreeAtRef.current = updatedAt;
+      void updateSettings({
+        overviewTree: { version: 2, nodes: pending, updatedAt },
+      });
+    }
+  }, [settingsDeviceId, updateSettings]);
 
   useEffect(() => {
     try {
@@ -136,6 +150,25 @@ export function OverviewView() {
     }
     setLoaded(true);
   }, []);
+
+  useEffect(() => {
+    if (!loaded || overviewTreeFromSettings || tree.length === 0 || !settingsDeviceId) return;
+    // First run after upgrading: publish the local-only tree so backups and
+    // other devices can see it. An empty timestamp lets newer synced trees win.
+    void updateSettings({
+      overviewTree: { version: 2, nodes: tree, updatedAt: '' },
+    });
+  }, [loaded, overviewTreeFromSettings, settingsDeviceId, tree, updateSettings]);
+
+  useEffect(() => {
+    if (!loaded || treeDirtyRef.current || !overviewTreeFromSettings) return;
+    const updatedAt = overviewTreeFromSettings.updatedAt;
+    if (updatedAt && appliedSettingsTreeAtRef.current === updatedAt) return;
+    const parsed = normalizeOverviewTree(overviewTreeFromSettings);
+    if (!parsed) return;
+    appliedSettingsTreeAtRef.current = updatedAt;
+    setTree(parsed.nodes);
+  }, [loaded, overviewTreeFromSettings]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -239,7 +272,7 @@ export function OverviewView() {
         index === (lastChildRow.get(ancestorId) ?? -1)
       )),
     }));
-  }, [collapsedNodeIds, filters, taskById, tree, tasks]);
+  }, [collapsedNodeIds, filters, taskById, tasks, tree]);
 
   const toggleCollapsed = useCallback((nodeId: string) => {
     setCollapsedNodeIds((current) => {
@@ -288,6 +321,7 @@ export function OverviewView() {
         void updateArea(node.areaId, { name: nextTitle });
       }
       const nextTree = renameOverviewCategory(treeRef.current, draft.nodeId, nextTitle);
+      treeDirtyRef.current = true;
       setTree(nextTree);
       treeRef.current = nextTree;
       return nextTree;
@@ -321,8 +355,15 @@ export function OverviewView() {
 
   const moveSelectedNode = useCallback((delta: -1 | 1) => {
     if (!selectedNodeId) return;
+    const nodeId = selectedNodeId;
     const nextTree = commitActiveTitleEdit();
-    setTree(moveOverviewNodeSibling(nextTree, selectedNodeId, delta));
+    treeDirtyRef.current = true;
+    setTree(moveOverviewNodeSibling(nextTree, nodeId, delta));
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-overview-node-id="${nodeId}"]`)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
   }, [commitActiveTitleEdit, selectedNodeId]);
 
   const addNodeUnder = useCallback((parentId: string | null) => {
@@ -339,6 +380,7 @@ export function OverviewView() {
       .filter((node) => node.kind === 'category' && node.parentId === parentId)
       .map((node) => categoryDisplayTitle(node)));
     const appended = appendOverviewCategory(baseTree, title, parentId);
+    treeDirtyRef.current = true;
     setTree(appended.nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({ nodeId: appended.node.id, value: '', category: true });
@@ -357,6 +399,7 @@ export function OverviewView() {
       .filter((node) => node.kind === 'category' && node.parentId === null)
       .map((node) => categoryDisplayTitle(node)));
     const appended = prependOverviewCategory(baseTree, title, null);
+    treeDirtyRef.current = true;
     setTree(appended.nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({ nodeId: appended.node.id, value: '', category: true });
@@ -375,6 +418,7 @@ export function OverviewView() {
       ? insertOverviewCategoryAfter(baseTree, selected.id, title)
       : null;
     const appended = inserted ?? prependOverviewCategory(baseTree, title, null);
+    treeDirtyRef.current = true;
     setTree(appended.nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({ nodeId: appended.node.id, value: '', category: true });
@@ -397,6 +441,7 @@ export function OverviewView() {
         node.id === appended.node.id ? { ...node, areaId: created.id } : node
       ))
       : appended.nodes;
+    treeDirtyRef.current = true;
     setTree(nodes);
     setSelectedNodeId(appended.node.id);
     beginTitleEdit({ nodeId: appended.node.id, value: resolvedTitle, category: true });
@@ -558,6 +603,7 @@ export function OverviewView() {
           setLockedTaskIds((ids) => new Set(ids).add(created.id));
           setLockedDestinations((map) => new Map(map).set(created.id, destinationNow));
         }
+        treeDirtyRef.current = true;
         setTree((treeNow) => placeTaskLeaf(treeNow, created.id, nodeId, beforeCategoryIds));
       })();
     });
@@ -863,6 +909,7 @@ export function OverviewView() {
             <div
               key={row.node.id}
               data-testid={`task-row-${task.id}`}
+              data-overview-node-id={row.node.id}
               onClick={() => {
                 commitPendingTitleEdit();
                 setSelectedNodeId(row.node.id);
@@ -932,7 +979,8 @@ export function OverviewView() {
                 title={t('common.delete')}
                 onClick={() => {
                   setSelectedNodeId((current) => (current === row.node.id ? null : current));
-                  setTree((current) => removeOverviewNode(current, row.node.id));
+                  treeDirtyRef.current = true;
+    setTree((current) => removeOverviewNode(current, row.node.id));
                   void deleteTask(task.id);
                 }}
                 className="rounded p-1 text-muted-foreground opacity-0 hover:bg-muted hover:text-danger group-hover:opacity-100"

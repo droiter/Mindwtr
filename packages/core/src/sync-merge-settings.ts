@@ -1219,6 +1219,21 @@ export const mergeSettingsForSync = (
         (localValue, incomingValue, incomingWins) => chooseGroupFieldValue(localValue, incomingValue, incomingWins)
     );
 
+    const mergeOverviewTree = () => {
+        const localTree = localSettings.overviewTree;
+        const incomingTree = incomingSettings.overviewTree;
+        if (!localTree && !incomingTree) return undefined;
+        if (!localTree) return cloneSettingValue(incomingTree);
+        if (!incomingTree) return cloneSettingValue(localTree);
+        const localAt = Date.parse(localTree.updatedAt ?? '');
+        const incomingAt = Date.parse(incomingTree.updatedAt ?? '');
+        const incomingWins = Number.isFinite(incomingAt) && (!Number.isFinite(localAt) || incomingAt > localAt);
+        return cloneSettingValue(incomingWins ? incomingTree : localTree);
+    };
+    const mergedOverviewTree = mergeOverviewTree();
+    if (mergedOverviewTree) merged.overviewTree = mergedOverviewTree;
+    else delete merged.overviewTree;
+
     merged.syncPreferencesUpdatedAt = Object.keys(nextSyncUpdatedAt).length > 0 ? nextSyncUpdatedAt : merged.syncPreferencesUpdatedAt;
     return sanitizeMergedSettingsForSync(merged, localSettings);
 };
