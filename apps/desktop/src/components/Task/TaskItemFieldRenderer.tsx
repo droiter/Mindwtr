@@ -47,6 +47,7 @@ import { remove } from '@tauri-apps/plugin-fs';
 import { useMarkdownReferenceAutocomplete } from '../MarkdownReferenceAutocomplete';
 import { isImeComposing } from '../../lib/ime';
 import { DateField } from '../ui/DateField';
+import { QuickDateChips } from '../QuickDateChips';
 import { TimeInput } from '../ui/TimeInput';
 import { AttachmentsField } from './TaskForm/AttachmentsField';
 import { ChecklistField } from './TaskForm/ChecklistField';
@@ -771,6 +772,7 @@ export function TaskItemFieldRenderer({
         timeInput,
         onClear,
         onDateOnly,
+        onQuickDate,
         hasValue,
         warning,
     }: {
@@ -784,6 +786,7 @@ export function TaskItemFieldRenderer({
         timeInput: ReactNode;
         onClear: () => void;
         onDateOnly?: () => void;
+        onQuickDate?: (date: Date | null) => void;
         hasValue: boolean;
         warning?: string;
     }) => (
@@ -805,6 +808,13 @@ export function TaskItemFieldRenderer({
                 onDateOnly={onDateOnly}
                 hasValue={hasValue}
             />
+            {onQuickDate && (
+                <QuickDateChips
+                    t={t}
+                    selectedDate={selectedDate}
+                    onSelect={(date) => onQuickDate(date)}
+                />
+            )}
             {warning && (
                 <p className="text-xs text-warning" role="note">
                     {warning}
@@ -1051,6 +1061,17 @@ export function TaskItemFieldRenderer({
                             ),
                             onClear: () => updateDueDate(''),
                             onDateOnly: hasTime ? () => handleTimeChange('') : undefined,
+                            onQuickDate: (date) => {
+                                if (!date) {
+                                    updateDueDate('');
+                                    return;
+                                }
+                                updateDueDate(joinDateTime(
+                                    safeFormatDate(date, 'yyyy-MM-dd'),
+                                    timeValue,
+                                    { defaultTime: defaultScheduleTime },
+                                ));
+                            },
                             hasValue: Boolean(editDueDate),
                             warning: dateIssueLabel,
                         })}

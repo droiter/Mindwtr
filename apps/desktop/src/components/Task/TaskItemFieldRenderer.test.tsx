@@ -618,6 +618,26 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(getByText('Starts after due date')).toBeInTheDocument();
     });
 
+    it('offers quick due-date buttons in the task editor', () => {
+        const props = createProps({ draft: { dueDate: '' } });
+        const { getByRole } = render(
+            <TaskItemFieldRenderer
+                fieldId="dueDate"
+                {...props}
+            />
+        );
+
+        expect(getByRole('button', { name: 'Today' })).toBeInTheDocument();
+        expect(getByRole('button', { name: 'Tomorrow' })).toBeInTheDocument();
+        expect(getByRole('button', { name: 'Next week' })).toBeInTheDocument();
+
+        fireEvent.click(getByRole('button', { name: 'Tomorrow' }));
+        expect(props.setField).toHaveBeenCalledWith(
+            'dueDate',
+            expect.stringMatching(/^\d{4}-\d{2}-\d{2}/),
+        );
+    });
+
     it.each([
         {
             fieldId: 'startTime' as const,
@@ -948,8 +968,8 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(dialog).not.toBeInTheDocument();
     });
 
-    it('does not render quick-date suggestions when the date input receives focus', () => {
-        const { getByLabelText, queryByRole } = render(
+    it('keeps the quick-date buttons visible without opening the calendar', () => {
+        const { getByLabelText, getByRole, queryByRole } = render(
             <TaskItemFieldRenderer
                 fieldId="dueDate"
                 {...createProps({ draft: { dueDate: '2026-04-12' } })}
@@ -958,10 +978,9 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
 
         fireEvent.focus(getByLabelText('Due date'));
 
-
         expect(queryByRole('dialog', { name: 'Due Date Calendar' })).not.toBeInTheDocument();
-        expect(queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
-        expect(queryByRole('button', { name: 'Next month' })).not.toBeInTheDocument();
+        expect(getByRole('button', { name: 'Today' })).toBeInTheDocument();
+        expect(getByRole('button', { name: 'Next month' })).toBeInTheDocument();
     });
 
 
@@ -1020,14 +1039,14 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
     });
 
     it('shows the quick-date suggestions inside the calendar popover', () => {
-        const { getByRole, queryByRole } = render(
+        const { getByRole } = render(
             <TaskItemFieldRenderer
                 fieldId="dueDate"
                 {...createProps({ draft: { dueDate: '2026-04-12' } })}
             />
         );
 
-        expect(queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
+        expect(getByRole('button', { name: 'Today' })).toBeInTheDocument();
 
         fireEvent.click(getByRole('button', { name: 'Due Date Calendar' }));
 

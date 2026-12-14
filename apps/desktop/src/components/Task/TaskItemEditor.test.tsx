@@ -113,6 +113,7 @@ const baseProps: Parameters<typeof TaskItemEditor>[0] = {
     setField: vi.fn(),
     autoFocusTitle: false,
     ai: createAi({ aiEnabled: false }),
+    prioritiesEnabled: true,
     timeEstimatesEnabled: false,
     projects: [],
     sections: [],

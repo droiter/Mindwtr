@@ -43,6 +43,7 @@ interface TaskItemEditorProps {
 
 
     ai: ReturnType<typeof useTaskItemAi>;
+    prioritiesEnabled: boolean;
     timeEstimatesEnabled: boolean;
     projects: Project[];
     sections: Section[];
@@ -113,6 +114,7 @@ export function TaskItemEditor({
     autoFocusTitle = false,
     isModalEditor = false,
     ai,
+    prioritiesEnabled,
     timeEstimatesEnabled,
     projects,
     sections,
@@ -398,6 +400,21 @@ export function TaskItemEditor({
                     <TaskEditorAiMenu ai={ai} t={t} />
                 </div>
             <TaskEditorAiPanels ai={ai} timeEstimatesEnabled={timeEstimatesEnabled} t={t} />
+            {prioritiesEnabled
+                && draft.status !== 'reference'
+                && ![
+                    ...basicFieldsBeforeOrganizers,
+                    ...basicFieldsAfterOrganizers,
+                    ...organizerFields,
+                    ...schedulingFields,
+                    ...organizationFields,
+                    ...detailsFields,
+                ].includes('priority')
+                && (
+                    <div className="pt-1">
+                        {renderField('priority')}
+                    </div>
+                )}
             <div className={cn(
                 'flex flex-col gap-3',
                 isModalEditor && detailsFields.length > 0 && 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-6',

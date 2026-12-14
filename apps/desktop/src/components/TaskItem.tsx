@@ -1629,6 +1629,7 @@ export const TaskItem = memo(function TaskItem({
             setField={setField}
             autoFocusTitle={autoFocusTitle}
             ai={ai}
+            prioritiesEnabled={prioritiesEnabled}
             timeEstimatesEnabled={timeEstimatesEnabled}
             projects={projects}
             areas={areas}

@@ -1043,14 +1043,19 @@ export function Layout({
 
 
                                     className={cn(
-                                        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60",
+                                        "inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-md text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60",
                                         "hover:bg-accent/70 hover:text-accent-foreground",
-                                        isCollapsed ? "h-10 w-10" : "h-9 w-9"
+                                        isCollapsed ? "h-10 w-10" : "h-9 px-2"
                                     )}
                                     title={`${syncNowLabel}. ${syncTooltip}`}
                                     aria-label={`${syncNowLabel}. ${syncTooltip}`}
                                 >
                                     <RefreshCw className={cn("h-4 w-4", manualSyncBusy && "animate-spin")} aria-hidden="true" />
+                                    {!isCollapsed && (
+                                        <span className="whitespace-nowrap text-[11px] font-semibold">
+                                            {syncNowLabel}
+                                        </span>
+                                    )}
                                 </button>
                             )}
                         </div>
